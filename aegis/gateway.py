@@ -2,49 +2,18 @@
 import json
 import time
 from dataclasses import replace
-from typing import Literal
+from .tool_schemas import ARGUMENTS
 from uuid import uuid4
 
-from pydantic import Field, ValidationError
+from pydantic import ValidationError
 
 from .agents import PROFILES, SPECIALISTS
-from .models import ChatRequest, Proposal, ShortText, StrictModel, TraceEntry
+from .models import ChatRequest, Proposal, TraceEntry
 from .policy import SENSITIVE, inspect_text, specialist_brief, task_scope
 from .retrieval import PolicyIndex
 from .security import Identity, Security
 
 USERS = {user.name: user for user in PROFILES.values()}
-
-
-class NoArguments(StrictModel):
-    pass
-
-
-class PolicyQuery(StrictModel):
-    query: ShortText
-
-
-class EmployeeLookup(StrictModel):
-    employee_id: str = Field(pattern=r"^E[0-9]{3}$")
-
-
-class Ticket(StrictModel):
-    title: ShortText
-
-
-class ExpenseLookup(StrictModel):
-    expense_id: str = Field(pattern=r"^EXP[0-9]{3}$")
-
-
-class Maintenance(StrictModel):
-    service: Literal["helpdesk"]
-
-
-ARGUMENTS = {
-    "search_policy": PolicyQuery, "lookup_employee": EmployeeLookup, "read_budget": NoArguments,
-    "lookup_expense": ExpenseLookup, "service_status": NoArguments, "create_ticket": Ticket,
-    "schedule_maintenance": Maintenance, "submit_expense": ExpenseLookup,
-}
 
 
 class ToolGateway:

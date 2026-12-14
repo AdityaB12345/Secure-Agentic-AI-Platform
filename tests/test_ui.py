@@ -40,6 +40,10 @@ def test_chat_dashboard_and_human_review(tmp_path, monkeypatch):
         page.multiselect[0].set_value(["require_approval"]).run()
         rows = page.dataframe[1].value
         assert set(rows["decision"]) == {"require_approval"}
+        assert "MCP/memory" in set(rows["transport"])
+        page.radio[0].set_value("Evaluation").run()
+        assert len(page.dataframe[0].value) == 4
+        assert "combined" in set(page.dataframe[0].value["Mode"])
         next(b for b in page.button if b.label == "Sign out").click().run()
         assert page.text_input[0].label == "Local login code"
         assert not page.exception

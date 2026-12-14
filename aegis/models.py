@@ -27,8 +27,9 @@ class Proposal(StrictModel):
 class TraceEntry(StrictModel):
     agent: str
     action: str
-    outcome: Literal["planned", "allowed", "denied", "completed", "require_approval", "isolated"]
+    outcome: Literal["planned", "allowed", "denied", "completed", "require_approval", "isolated", "error"]
     detail: str
+    transport: str = ""
 
 
 class ChatResult(StrictModel):
@@ -37,3 +38,4 @@ class ChatResult(StrictModel):
     role: str
     reply: str
     trace: list[TraceEntry]
+    usage: dict[str, int | float] = Field(default_factory=dict)

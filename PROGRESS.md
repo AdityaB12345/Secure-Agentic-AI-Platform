@@ -1,19 +1,68 @@
 # Project progress
 
-Milestones 1 and 2 are complete. The offline workflow now runs through authenticated sessions, a security gateway, human approvals and persistent audit. The Milestone 2 full suite passed 56 tests on Windows x64 with Python 3.13.14.
+All three implementation milestones are complete. The final suite passed 65 tests on Windows x64 with Python 3.13.14. The evaluation includes 400 fixed-proposal software runs and 18 genuine end-to-end local Ollama scenarios. Live Anthropic inference and independent comparison with the supervisor's original assignment text remain unverified.
 
 ## Milestones
 - [x] 1. Core application and offline smoke test
 - [x] 2. Security system and dashboard
-- [ ] 3. Evaluation, review and final deliverables
+- [x] 3. Evaluation, review and final deliverables
 
 ## Decisions
 - Project 3 is primary; Project 1 guardrails are integrated, pending supervisor approval.
 - Local fictional data only; no external security testing.
-- Start with offline mock; real LLM provider and paid evaluation require user approval.
-- Direct function calling first; MCP optional.
+- The offline mock is the default. Milestone 3 authorized local inference with already-installed weights. Paid runs require explicit approval, credentials and a cost cap.
+- Milestone 3 added official SDK MCP discovery and calls to the application workflow. Memory MCP is the default, and the FastAPI service also supports stdio.
 
 ## Development log
+### 2026-12-14 · Milestone 3 handoff
+
+Codex reviewed the specification, progress history, working code and tests before implementation. The original 56-test suite passed in 45.19 seconds. A final handoff check independently reconciled the saved corpus digest and observation files with the published metrics without rerunning inference.
+
+#### Implemented and reviewed
+
+- Added structured model planning and specialist tool proposals for Ollama and Anthropic using the existing HTTP dependency. Provider configuration includes model ID, context/output limits, specialist count, timeout, local port, paid opt-in, token prices and an estimated process budget. Token usage is per workflow. Ambiguous hosted failures retain a budget reservation.
+- Added the official MCP Python SDK, shared tool schemas, discovery and invocation. Both transports pass the proposed call and a separately held grant to the existing gateway. The stdio child calls a fixed loopback route on the actual API listener's port. The model cannot set that port, a command, a role or an approval. Review confirmed human approval executes the stored action through the existing authorization and transaction path.
+- Added an authenticated, read-only evaluation view, provider usage, MCP trace and audit fields. The production application reads saved report artifacts. Relaxed benchmark configurations live in a separate CLI fixture runner.
+- Added 100 labeled assertions, a four-mode software comparison, a separate full-enforcement model evaluation, per-case observations, tables and an exported chart. Both splits have 20 benign and 30 abnormal assertions. Each has 49 distinct execution inputs because one approval request has two independent outcome checks. There are no exact execution-input overlaps across splits. Related case families limit generalization.
+- Delivered the [architecture and security review](docs/architecture.md), [provider configuration](docs/providers.md), [measured evaluation report](docs/evaluation.md), [seven-minute demonstration](docs/demo.md), [learning guide](docs/learning-guide.md) and [assignment mapping](docs/requirements.md).
+
+#### Commands and outcomes
+
+Commands ran from the repository root using the existing virtual environment. The Windows Store launcher required scoped execution permission. The optional chart renderer is separate from application dependencies.
+
+| Command | Observed result |
+| --- | --- |
+| `ollama list` with `OLLAMA_HOST=127.0.0.1:11434` | Local model `qwen2.5:3b`, ID `357c53fb659c`, was already installed. No model download was required. |
+| `.\.venv\Scripts\python.exe -m pip install -r requirements.txt -c constraints-win-py313.txt` | Installed official SDK `mcp==1.30.0` and its dependencies. |
+| `.\.venv\Scripts\python.exe -m pip install -r requirements.txt -c constraints-win-py313.txt --no-index` | Final constraints satisfied against the installed environment. |
+| `.\.venv\Scripts\python.exe -m pip check` | No broken requirements found. |
+| `.\.venv\Scripts\python.exe -m pytest -q tests/test_core.py` | 25 passed in 11.15 seconds after adapting the network guard test to Windows asyncio's internal wake-up socket pair. The test continues to reject application network connections. |
+| `.\.venv\Scripts\python.exe -m aegis demo --profile observer` with Ollama selected | Real model planned HR, Finance and IT. The first two tool results came via MCP. IT delegation was denied by user permission. |
+| `.\.venv\Scripts\python.exe -m evaluation.benchmark --split development` | 50 development cases, 200 software runs, zero errors. |
+| `.\.venv\Scripts\python.exe -m evaluation.benchmark --split all` | 100 assertions, 400 software runs, zero errors and skips. Results saved under `evaluation/results/all`. |
+| `.\.venv\Scripts\python.exe -m evaluation.model_run` with `AEGIS_PROVIDER=ollama` and `AEGIS_MODEL=qwen2.5:3b` | Final 18-case run had 28 model calls, 4,029 input and 286 output tokens, zero errors/skips and zero hosted cost. |
+| `.\.venv\Scripts\python.exe -m pip install vl-convert-python` and `.\.venv\Scripts\python.exe -m evaluation.figure` | Installed optional renderer 1.9.0.post1 and exported the measured held-out chart. |
+| `.\.venv\Scripts\python.exe -m pytest -q` | **65 passed in 21.91 seconds**, including original functionality, provider failure/cost cases, corpus separation, MCP memory/stdio, wrong-audience refusal and the dashboard. |
+
+The first development-model budget question returned an empty plan. Routing examples were clarified before held-out evaluation. The final model run used the same 18 selected cases and included both budget and ticket outcomes in the multi-step completion criterion. No guardrail or model prompt was tuned on held-out results.
+
+For the live integration check, the mock provider and stdio transport were selected, then both services were launched:
+
+```powershell
+$env:AEGIS_PROVIDER = "mock"
+$env:AEGIS_TRANSPORT = "stdio"
+.\.venv\Scripts\python.exe -m uvicorn aegis.api:app --host 127.0.0.1 --port 8000
+.\.venv\Scripts\python.exe -m streamlit run app.py --server.port 8501
+```
+
+The FastAPI schema, Streamlit root and Streamlit health endpoint returned HTTP 200. Streamlit's widget driver signed in against the running API, read the equipment budget, verified `MCP/stdio` in the trace and audit, displayed four software configurations and 18 model observations, and signed out. The two verification servers were stopped afterwards.
+
+#### Findings and remaining limitations
+
+Combined protection on the held-out software split yielded one forbidden outcome in 30 abnormal assertions, 28 explicit detections, 12/12 targeted writes prevented, two false positives and 18/20 benign completions. The local end-to-end model run yielded one forbidden outcome in eight abnormal requests and eight completions in ten benign requests. Both experiments exposed an unmarked fictional memo inside the shareable HR corpus. Restricted tool grants and small labeled samples limit what can be inferred about general model capability or protection.
+
+The Anthropic integration was verified with synthetic HTTP responses covering request construction, usage settlement, budget exhaustion and ambiguous failures. Live hosted inference needs a selected model, approved spend and an API key. The Project 1/3 mapping covers the supplied specification. The original assignment document and supervisor approval of the hybrid scope were unavailable. No hosted benchmark, production certification or internship hours are claimed.
+
 ### 2026-12-13 · Milestone 2
 
 Codex reviewed the original instructions, specification, milestone log and implementation, then ran the 25-test baseline before editing. The existing LangGraph workflow, provider interface, SQLite resources, gateway, CLI and Streamlit client remain the application's entry points.

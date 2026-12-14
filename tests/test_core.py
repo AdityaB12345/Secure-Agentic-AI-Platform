@@ -113,9 +113,25 @@ def test_ticket_mention_alone_does_not_write(assistant, db_path):
 
 
 def test_mock_runs_with_network_disabled(db_path, monkeypatch):
+    # Windows asyncio uses a loopback socket pair solely to wake its own event loop.
+    # Permit that stdlib operation while rejecting all application network connects.
+    original_pair = socket.socketpair
+    original_connect = socket.socket.connect
+    creating_pair = False
+    def local_pair(*args, **kwargs):
+        nonlocal creating_pair
+        creating_pair = True
+        try:
+            return original_pair(*args, **kwargs)
+        finally:
+            creating_pair = False
+
     def reject_connection(*args, **kwargs):
+        if creating_pair and args[1][0] in ("127.0.0.1", "::1"):
+            return original_connect(*args, **kwargs)
         pytest.fail("The offline workflow attempted a network connection")
 
+    monkeypatch.setattr(socket, "socketpair", local_pair)
     monkeypatch.setattr(socket.socket, "connect", reject_connection)
     result = Assistant(db_path).run(ChatRequest(message=DEMO_MESSAGE, allow_ticket=True))
     assert "ticket #1" in result.reply

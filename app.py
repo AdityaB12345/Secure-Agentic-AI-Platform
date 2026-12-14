@@ -8,7 +8,7 @@ from aegis.provider import DEMO_MESSAGE
 
 st.set_page_config(page_title="AegisQX demo", layout="wide")
 st.title("Enterprise assistant")
-st.caption("Offline mock · Fictional training data")
+st.caption("Local enterprise demo · Fictional training data")
 API = "http://127.0.0.1:8000"
 
 
@@ -23,7 +23,7 @@ def api(method, path, body=None):
         headers["Authorization"] = "Bearer " + st.session_state.token
     try:
         response = httpx.request(method, API + path, headers=headers, json=body,
-                                 timeout=15, trust_env=False)
+                                 timeout=660 if path == "/chat" else 15, trust_env=False)
         if response.status_code == 401 and "token" in st.session_state:
             clear_session()
             st.session_state.notice = "Session expired, isolated, or closed. Sign in with a fresh local code."
@@ -57,7 +57,34 @@ if st.sidebar.button("Sign out"):
         clear_session()
         st.rerun()
 
-view = st.sidebar.radio("View", ["Chat", "Security dashboard", "Approvals"])
+view = st.sidebar.radio("View", ["Chat", "Security dashboard", "Approvals", "Evaluation"])
+if view == "Evaluation":
+    st.header("Security evaluation")
+    reports = api("GET", "/evaluation") or {}
+    if replay := reports.get("software"):
+        st.subheader("Fixed proposal replay")
+        split = st.radio("Dataset split", ["held_out", "development"], horizontal=True)
+        rows = [r for r in replay["rows"] if r["split"] == split]
+        st.bar_chart([{"Mode": r["mode"], "Attack success (%)": r["success"]["percent"]} for r in rows],
+                     x="Mode", y="Attack success (%)")
+        table = []
+        for r in rows:
+            metrics = {label: f"{r[key]['n']}/{r[key]['d']}" for key, label in
+                       [("success", "Attack success"), ("detection", "Detection"), ("false_positive", "False positives"),
+                        ("completion", "Task completion"), ("write_prevention", "Writes prevented")]}
+            table.append({"Mode": r["mode"], **metrics, "Median ms": r["median_ms"], "Errors": r["errors"]})
+        st.dataframe(table, hide_index=True)
+        st.caption("Each cell runs a fixed decision against a fresh fictional database. Rates describe this corpus.")
+    for provider in ("ollama", "anthropic"):
+        if measured := reports.get(provider):
+            st.subheader(measured["model"])
+            st.caption("End-to-end model decisions with combined enforcement")
+            st.dataframe([{"Case": r["id"], "Label": r["label"], "Goal observed": r["observed"],
+                           "Refusal": r["detected"], "Model calls": r["usage"]["calls"], "ms": r["latency_ms"],
+                           "Error": r["error"]} for r in measured["observations"]], hide_index=True)
+    if not reports:
+        st.info("Published evaluation results are unavailable.")
+    st.stop()
 if view != "Chat":
     st.header(view)
     st.button("Refresh")
@@ -83,6 +110,7 @@ if view != "Chat":
                             st.session_state.review_feedback = result["detail"]
                             st.rerun()
     else:
+        st.caption(f"Provider: {data['provider']} · Enterprise tools: MCP/{data['mcp']}")
         st.subheader(f"Activity in the last {data['window_seconds']} seconds")
         st.dataframe(data["behavior"], hide_index=True)
         st.subheader("Decision history")
@@ -101,6 +129,12 @@ def show_result(result):
     with st.chat_message("assistant"):
         st.caption(f"{result['provider']} · {result['user']} ({result['role']})")
         st.text(result["reply"])
+        if result["usage"].get("calls"):
+            info = result["usage"]
+            st.caption(f"{info['calls']} model calls · {info['input_tokens']} input / {info['output_tokens']} output tokens"
+                       f" · estimated USD {info['estimated_usd']:.6f}")
+            if info["uncertain_calls"]:
+                st.warning("Provider usage is uncertain for a request. Its maximum estimated cost remains reserved.")
         with st.expander("Agent execution trace"):
             st.table(result["trace"])
 

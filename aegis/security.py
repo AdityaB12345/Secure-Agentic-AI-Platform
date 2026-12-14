@@ -4,6 +4,7 @@ import secrets
 import sqlite3
 import time
 from contextlib import closing, contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
 from uuid import uuid4
@@ -11,6 +12,8 @@ from uuid import uuid4
 import jwt
 
 from .agents import PROFILES, SPECIALISTS
+
+tool_transport = ContextVar("tool_transport", default="")
 
 
 @dataclass(frozen=True)
@@ -59,9 +62,9 @@ class Refused(Exception):
 def record(db, event: Event):
     who = event.identity
     db.execute("INSERT INTO audit(timestamp,session,task,actor,initiating_user,action,resource,"
-               "decision,reasons,score,records) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+               "decision,reasons,score,records,transport) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                (int(time.time()), who.session, who.task, who.actor, who.user, event.action,
-                event.resource, event.decision, event.reasons, event.score, event.records))
+                event.resource, event.decision, event.reasons, event.score, event.records, tool_transport.get()))
 
 
 class Security:
@@ -218,7 +221,7 @@ class Security:
             self.check(db, who, "dashboard", "own_history")
             now = int(time.time())
             events = db.execute("SELECT timestamp,session,task,actor,action,resource,decision,reasons,score,"
-                                "records FROM audit WHERE initiating_user=? ORDER BY id DESC LIMIT 100",
+                                "records,transport FROM audit WHERE initiating_user=? ORDER BY id DESC LIMIT 100",
                                 (who.user,)).fetchall()
             db.execute("UPDATE approvals SET status='expired' WHERE session=? AND expires<=? AND status='pending'",
                        (who.session, now))

@@ -9,6 +9,7 @@ from .models import ChatRequest
 from .provider import DEMO_MESSAGE
 from .security import Security
 from .workflow import Assistant
+from .inference import Settings
 
 
 def main() -> None:
@@ -39,10 +40,15 @@ def main() -> None:
             request = ChatRequest(message=args.message, allow_ticket=args.allow_ticket)
         except ValidationError:
             parser.error("Enter a message between 1 and 1,000 characters.")
-    result = Assistant(profile=args.profile).run(request)
+    settings = Settings.environment()
+    if settings.transport == "stdio":
+        parser.error("Use the API and Streamlit for stdio, or select memory MCP for the standalone CLI.")
+    result = Assistant(profile=args.profile, settings=settings).run(request)
     print(f"{result.provider} | {result.user} ({result.role})")
     for entry in result.trace:
-        print(f"[{entry.outcome}] {entry.agent} / {entry.action} | {entry.detail}")
+        print(f"[{entry.outcome}] {entry.agent} / {entry.action} {entry.transport} | {entry.detail}")
+    if result.usage["calls"]:
+        print("Provider usage", result.usage)
 
 
 if __name__ == "__main__":

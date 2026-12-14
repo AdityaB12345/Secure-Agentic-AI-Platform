@@ -33,6 +33,8 @@ def seed_database(path: Path, *, reset: bool = False) -> None:
         """)
         db.executescript(Path(__file__).with_name("security.sql").read_text(encoding="utf-8"))
         db.execute("BEGIN IMMEDIATE")
+        if "transport" not in {row[1] for row in db.execute("PRAGMA table_info(audit)")}:
+            db.execute("ALTER TABLE audit ADD COLUMN transport TEXT NOT NULL DEFAULT ''")
         if "sensitivity" not in {column[1] for column in db.execute("PRAGMA table_info(expenses)")}:
             db.execute("ALTER TABLE expenses ADD COLUMN sensitivity TEXT NOT NULL DEFAULT 'confidential'")
             db.execute("UPDATE expenses SET sensitivity='internal' WHERE id='EXP101'")

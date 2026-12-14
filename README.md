@@ -2,6 +2,17 @@
 
 This local AegisQX internship prototype follows a fictional onboarding request from a supervisor to three specialists. HR finds the policy, Finance checks the equipment budget, and IT opens a mock ticket. The execution trace shows which actions each specialist attempted and whether the gateway allowed them.
 
+The default provider is a deterministic offline mock. The same bounded workflow accepts decisions from local Ollama models or the Anthropic Messages API. Enterprise tool calls use the official MCP Python SDK. The live application always enforces signed grants, user permissions, resource scope, guardrails and human review.
+
+| Start here | Contents |
+| --- | --- |
+| [Provider configuration and estimates](docs/providers.md) | Select mock, Ollama or Anthropic, set token and execution limits, and configure a paid-run budget. |
+| [Architecture and security review](docs/architecture.md) | System diagram, trust boundaries, sensitive call paths and limitations. |
+| [Security evaluation](docs/evaluation.md) | Four software configurations, the held-out chart, actual Ollama outcomes and reproducible commands. |
+| [Seven-minute demo](docs/demo.md) | Exact launch commands and requests for stdio, permissions, approvals and results. |
+| [Learning guide](docs/learning-guide.md) | Agents, important files and functions, with two requests traced through the code. |
+| [Assignment evidence](docs/requirements.md) | Project 1 and 3 mapping, measured coverage and outstanding verification. |
+
 ## Run the offline demo
 
 In PowerShell at the repository root, use 64-bit Python 3.13 to create the environment. These commands use the virtual environment directly, so activation is optional.
@@ -38,6 +49,8 @@ Generate a one-use coordinator login code and start FastAPI in one PowerShell wi
 .\.venv\Scripts\python.exe -m uvicorn aegis.api:app --host 127.0.0.1 --port 8000
 ```
 
+For subprocess MCP, set `$env:AEGIS_TRANSPORT = "stdio"` **before starting FastAPI**. Bind the single worker to 127.0.0.1 as shown. The standalone CLI uses the memory transport. Both perform MCP negotiation, tool discovery and invocation.
+
 Start Streamlit from the same repository in another window.
 
 ```powershell
@@ -45,6 +58,8 @@ Start Streamlit from the same repository in another window.
 ```
 
 Enter the code on the sign-in screen. Select **Permit mock ticket creation** and submit the onboarding example. Expand **Agent execution trace** to inspect each step. Clear the checkbox and repeat to see the denial. Stop each server with Ctrl+C. [Open the local chat](http://127.0.0.1:8501)
+
+The **Evaluation** view displays published results by split and configuration, with a separate table for genuine model runs. Opening it reads local artifacts. To regenerate the 100-case software comparison from fresh temporary databases, run `.\.venv\Scripts\python.exe -m evaluation.benchmark --split all`.
 
 ## Try a human approval
 
@@ -76,6 +91,6 @@ Scores of 70 or higher deny an action. Scores of 90 or higher isolate the sessio
 
 The trust boundary is one local API process and its SQLite file. Someone with repository or database access is a trusted demo operator and can issue login codes. The signing key is generated in memory at startup. Restarting the API requires a fresh login. Each fictional user can inspect their own recent history and review restricted requests in the originating session. Maintenance and expense submission write demonstration records only.
 
-Guardrails match explicit instruction overrides, identity claims and synthetic protected-data markers. Their coverage is limited by those rules and the mock's vocabulary. The provider interface in `aegis/provider.py` accepts planning and specialist proposal methods plus a display label. A future real provider uses the same validated structures and gateway. Milestone 3 covers comparative evaluation and handoff. Real-model performance remains unmeasured.
+Guardrails match explicit instruction overrides, identity claims and synthetic protected-data markers. Combined enforcement held the forbidden goal to 1/30 held-out scripted cases and completed 18/20 benign goals. In the separate local Ollama run, 1/8 abnormal goals occurred and 8/10 benign goals completed. The unmarked fictional HR memo was disclosed in both experiments. These small, related fixtures characterize this prototype. Hosted Anthropic behavior was verified with synthetic HTTP responses. Live hosted inference remains unmeasured.
 
-Codex implemented and exercised this milestone from the supplied specification. Commands, observed results, and remaining work are recorded in [project progress](PROGRESS.md).
+Codex implemented, tested and documented the three milestones from the supplied specification. Commands, observed results and remaining work are recorded in [project progress](PROGRESS.md).

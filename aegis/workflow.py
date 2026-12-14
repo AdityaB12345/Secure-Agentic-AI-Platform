@@ -1,3 +1,5 @@
+import asyncio
+from dataclasses import asdict
 from pathlib import Path
 from typing import TypedDict
 
@@ -9,9 +11,12 @@ from .agents import PROFILES, SPECIALISTS
 from .data import DEFAULT_DB, POLICIES, seed_database
 from .gateway import ToolGateway, USERS
 from .models import ChatRequest, ChatResult, Plan, Proposal, TraceEntry
-from .provider import MockProvider, Provider
+from .provider import Provider
+from .inference import InferenceError, Settings, Usage, configured_provider, usage
+from .mcp_tools import ProtocolFailure, invoke
+from .tool_schemas import ARGUMENTS
 from .retrieval import PolicyIndex
-from .security import Limits, Refused, Security
+from .security import Limits, Refused, Security, tool_transport
 
 
 class State(TypedDict, total=False):
@@ -29,9 +34,10 @@ def refusal(error: Refused, actor: str, action: str):
 
 class Assistant:
     def __init__(self, db_path: Path = DEFAULT_DB, profile: str = "coordinator",
-                 provider: Provider | None = None, limits: Limits = Limits()):
+                 provider: Provider | None = None, limits: Limits = Limits(), settings: Settings | None = None):
         self.user = PROFILES[profile]
-        self.provider = provider if provider is not None else MockProvider()
+        self.settings = settings or Settings()
+        self.provider = provider if provider is not None else configured_provider(self.settings)
         seed_database(db_path)
         self.security = Security(db_path, limits)
         self.gateway = ToolGateway(self.security, PolicyIndex(POLICIES))
@@ -52,8 +58,13 @@ class Assistant:
     def _supervise(self, state: State) -> dict:
         try:
             plan = Plan.model_validate(self.provider.plan(state["request"].message))
+            if len(plan.agents) > self.settings.max_specialists:
+                raise InferenceError("specialist_limit")
             if len(plan.agents) != len(set(plan.agents)):
                 raise ValueError("Repeated specialist")
+        except InferenceError as error:
+            return {"remaining": [], "trace": [TraceEntry(agent="supervisor", action="plan",
+                    outcome="error", detail=str(error))]}
         except ValueError:
             try:
                 self.gateway.invalid_proposal(state["supervisor"], "plan")
@@ -70,14 +81,31 @@ class Assistant:
             token, brief = self.gateway.delegate(state["supervisor"], actor, message)
             try:
                 proposal = Proposal.model_validate(self.provider.propose(SPECIALISTS[actor], brief))
+                if proposal.tool not in ARGUMENTS:
+                    self.gateway.invalid_proposal(token, "select_tool")
             except ValidationError:
                 self.gateway.invalid_proposal(token, "propose")
-            entry = self.gateway.execute(token, proposal)
+            transport = self.settings.transport
+            entry = asyncio.run(invoke(transport, token, proposal,
+                                       lambda call: self.bound_tool(token, call, transport)))
         except Refused as error:
             entry = refusal(error, actor, error.event.action)
+        except (InferenceError, ProtocolFailure) as error:
+            entry = TraceEntry(agent=actor, action="propose_or_call", outcome="error", detail=str(error))
         if entry.outcome != "allowed":
             remaining = []
         return {"remaining": remaining, "trace": [*state["trace"], entry]}
+
+    def bound_tool(self, token, proposal, transport):
+        marker = tool_transport.set("MCP/" + transport)
+        try:
+            try:
+                entry = self.gateway.execute(token, proposal)
+            except Refused as error:
+                entry = refusal(error, error.event.identity.actor, error.event.action)
+            return entry.model_copy(update={"transport": tool_transport.get()})
+        finally:
+            tool_transport.reset(marker)
 
     def _summarize(self, state: State) -> dict:
         entries = state["trace"]
@@ -94,6 +122,14 @@ class Assistant:
     def run_authenticated(self, request: ChatRequest, token: str) -> ChatResult:
         with self.security.transaction() as db:
             user = USERS[self.security.identity(db, token, "human").user]
+        request_usage = Usage()
+        marker = usage.set(request_usage)
+        try:
+            return self._run_graph(request, token, user, request_usage)
+        finally:
+            usage.reset(marker)
+
+    def _run_graph(self, request, token, user, request_usage):
         with tracing_context(enabled=False):
             try:
                 supervisor = self.gateway.begin(token, request)
@@ -103,7 +139,8 @@ class Assistant:
             except Refused as error:
                 entry = refusal(error, error.event.identity.actor, error.event.action)
                 reply, trace = entry.detail, [entry]
-        return ChatResult(provider=self.provider.label, user=user.name, role=user.role, reply=reply, trace=trace)
+        return ChatResult(provider=self.provider.label, user=user.name, role=user.role, reply=reply, trace=trace,
+                          usage=asdict(request_usage))
 
     def run(self, request: ChatRequest) -> ChatResult:
         """Trusted local CLI entry point. HTTP callers must present their own session."""
